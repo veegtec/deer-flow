@@ -1,0 +1,161 @@
+# DeerFlow configuration — Local Ollama models on DGX Spark
+# No cloud API keys required. All inference runs locally.
+
+config_version: 3
+
+log_level: info
+
+token_usage:
+  enabled: true
+
+# ============================================================================
+# Models — All running locally via Ollama (OpenAI-compatible API)
+# ============================================================================
+models:
+  # Primary model — strong reasoning, tool use, planning
+  - name: qwen3.5-35b
+    display_name: Qwen 3.5 35B (Local)
+    use: langchain_openai:ChatOpenAI
+    model: qwen3.5:35b
+    base_url: http://localhost:11434/v1
+    api_key: ollama
+    max_tokens: 8192
+    temperature: 0.7
+    supports_vision: false
+    supports_thinking: true
+
+  # Lightweight model — fast title generation, summarization
+  - name: qwen3.5-9b
+    display_name: Qwen 3.5 9B (Local/Fast)
+    use: langchain_openai:ChatOpenAI
+    model: qwen3.5:9b
+    base_url: http://localhost:11434/v1
+    api_key: ollama
+    max_tokens: 4096
+    temperature: 0.7
+    supports_vision: false
+
+  # Vision model — image analysis, charts, screenshots
+  - name: qwen3-vl-32b
+    display_name: Qwen 3 VL 32B (Local/Vision)
+    use: langchain_openai:ChatOpenAI
+    model: qwen3-vl:32b
+    base_url: http://localhost:11434/v1
+    api_key: ollama
+    max_tokens: 4096
+    temperature: 0.7
+    supports_vision: true
+
+# ============================================================================
+# Tool Groups
+# ============================================================================
+tool_groups:
+  - name: web
+  - name: file:read
+  - name: file:write
+  - name: bash
+
+# ============================================================================
+# Tools
+# ============================================================================
+tools:
+  # Web search (requires Tavily API key — see .env)
+  - name: web_search
+    group: web
+    use: deerflow.community.tavily.tools:web_search_tool
+    max_results: 5
+
+  # Web fetch (uses Jina AI reader — see audit notes about phone-home)
+  - name: web_fetch
+    group: web
+    use: deerflow.community.jina_ai.tools:web_fetch_tool
+    timeout: 10
+
+  # Image search (DuckDuckGo — no API key needed)
+  - name: image_search
+    group: web
+    use: deerflow.community.image_search.tools:image_search_tool
+    max_results: 5
+
+  # File operations
+  - name: ls
+    group: file:read
+    use: deerflow.sandbox.tools:ls_tool
+
+  - name: read_file
+    group: file:read
+    use: deerflow.sandbox.tools:read_file_tool
+
+  - name: write_file
+    group: file:write
+    use: deerflow.sandbox.tools:write_file_tool
+
+  - name: str_replace
+    group: file:write
+    use: deerflow.sandbox.tools:str_replace_tool
+
+  - name: bash
+    group: bash
+    use: deerflow.sandbox.tools:bash_tool
+
+# ============================================================================
+# Tool Search (deferred loading)
+# ============================================================================
+tool_search:
+  enabled: false
+
+# ============================================================================
+# Sandbox — Local execution (hardened with command denylist + resource limits)
+# ============================================================================
+sandbox:
+  use: deerflow.sandbox.local:LocalSandboxProvider
+
+# ============================================================================
+# Title Generation — use the fast 9B model
+# ============================================================================
+title:
+  enabled: true
+  max_words: 6
+  max_chars: 60
+  model_name: qwen3.5-9b
+
+# ============================================================================
+# Summarization — use the fast 9B model
+# ============================================================================
+summarization:
+  enabled: true
+  model_name: qwen3.5-9b
+  trigger:
+    - type: tokens
+      value: 15564
+  keep:
+    type: messages
+    value: 10
+  trim_tokens_to_summarize: 15564
+  summary_prompt: null
+
+# ============================================================================
+# Memory
+# ============================================================================
+memory:
+  enabled: true
+  storage_path: memory.json
+  debounce_seconds: 30
+  model_name: qwen3.5-9b
+  max_facts: 100
+  fact_confidence_threshold: 0.7
+  injection_enabled: true
+  max_injection_tokens: 2000
+
+# ============================================================================
+# Checkpointer — SQLite for persistence across restarts
+# ============================================================================
+checkpointer:
+  type: sqlite
+  connection_string: checkpoints.db
+
+# ============================================================================
+# Skills
+# ============================================================================
+skills:
+  container_path: /mnt/skills
