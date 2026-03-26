@@ -6,7 +6,7 @@
 ARG PNPM_STORE_PATH=/root/.local/share/pnpm/store
 
 # ── Base: shared setup ────────────────────────────────────────────────────────
-FROM node:22-alpine AS base
+FROM node:22.17-alpine AS base
 ARG PNPM_STORE_PATH
 RUN corepack enable && corepack install -g pnpm@10.26.2
 RUN pnpm config set store-dir ${PNPM_STORE_PATH}
@@ -25,11 +25,18 @@ RUN cd /app/frontend && pnpm install --frozen-lockfile
 RUN cd /app/frontend && SKIP_ENV_VALIDATION=1 pnpm build
 
 # ── Prod: minimal runtime with pre-built output ───────────────────────────────
-FROM node:22-alpine AS prod
+FROM node:22.17-alpine AS prod
 ARG PNPM_STORE_PATH
 RUN corepack enable && corepack install -g pnpm@10.26.2
 RUN pnpm config set store-dir ${PNPM_STORE_PATH}
 WORKDIR /app
 COPY --from=builder /app/frontend ./frontend
+
+# Create non-root user and fix ownership
+RUN addgroup -g 1000 -S deerflow \
+    && adduser -u 1000 -S -G deerflow -h /home/deerflow deerflow \
+    && chown -R deerflow:deerflow /app
+USER deerflow
+
 EXPOSE 3000
 CMD ["sh", "-c", "cd /app/frontend && pnpm start"]

@@ -68,6 +68,12 @@ def web_fetch_tool(url: str) -> str:
     Args:
         url: The URL to fetch the contents of.
     """
+    try:
+        from deerflow.community.jina_ai.tools import _validate_url_for_ssrf
+
+        _validate_url_for_ssrf(url)
+    except ValueError as e:
+        return f"Error: {e}"
     client = _get_infoquest_client()
     result = client.fetch(url)
     if result.startswith("Error: "):

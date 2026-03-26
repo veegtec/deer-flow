@@ -58,6 +58,12 @@ def web_fetch_tool(url: str) -> str:
         url: The URL to fetch the contents of.
     """
     try:
+        from deerflow.community.jina_ai.tools import _validate_url_for_ssrf
+
+        _validate_url_for_ssrf(url)
+    except ValueError as e:
+        return f"Error: {e}"
+    try:
         client = _get_firecrawl_client()
         result = client.scrape(url, formats=["markdown"])
 

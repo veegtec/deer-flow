@@ -1,9 +1,20 @@
+# Secrets and config — NEVER include in Docker images
 .env
+.env.*
+*.key
+*.pem
+config.yaml
+extensions_config.json
+mcp_config.json
+
+# Docker and git metadata
 Dockerfile
 .dockerignore
 .git
 .gitignore
 docker/
+.claude/
+.codex/
 
 # Python
 __pycache__/

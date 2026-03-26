@@ -26,7 +26,8 @@ services:
       dockerfile: Dockerfile
     container_name: deer-flow-provisioner
     volumes:
-      - ~/.kube/config:/root/.kube/config:ro
+      # SECURITY: kubeconfig grants cluster access — mount read-only
+      - ~/.kube/config:/home/deerflow/.kube/config:ro
     environment:
       - K8S_NAMESPACE=deer-flow
       - SANDBOX_IMAGE=enterprise-public-cn-beijing.cr.volces.com/vefaas-public/all-in-one-sandbox:latest
@@ -36,7 +37,7 @@ services:
       #   export DEER_FLOW_ROOT=/absolute/path/to/deer-flow
       - SKILLS_HOST_PATH=${DEER_FLOW_ROOT}/skills
       - THREADS_HOST_PATH=${DEER_FLOW_ROOT}/backend/.deer-flow/threads
-      - KUBECONFIG_PATH=/root/.kube/config
+      - KUBECONFIG_PATH=/home/deerflow/.kube/config
       - NODE_HOST=host.docker.internal
       # Override K8S API server URL since kubeconfig uses 127.0.0.1
       # which is unreachable from inside the container
@@ -111,6 +112,7 @@ services:
       # cache_from disabled - requires manual setup: mkdir -p /tmp/docker-cache-gateway
     container_name: deer-flow-gateway
     command: sh -c "cd backend && PYTHONPATH=. uv run uvicorn app.gateway.app:app --host 0.0.0.0 --port 8001 --reload --reload-include='*.yaml .env' > /app/logs/gateway.log 2>&1"
+    user: "1000:1000"
     volumes:
       - ../backend/:/app/backend/
       # Preserve the .venv built during Docker image build — mounting the full backend/
@@ -121,22 +123,25 @@ services:
       - ../skills:/app/skills
       - ../logs:/app/logs
       # Mount uv cache for faster dependency installation
-      - ~/.cache/uv:/root/.cache/uv
-      # DooD: same as gateway — AioSandboxProvider runs inside LangGraph process.
-      - /var/run/docker.sock:/var/run/docker.sock
-      # CLI auth directories for auto-auth (Claude Code + Codex CLI)
-      - type: bind
-        source: ${HOME:?HOME must be set}/.claude
-        target: /root/.claude
-        read_only: true
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${HOME:?HOME must be set}/.codex
-        target: /root/.codex
-        read_only: true
-        bind:
-          create_host_path: true
+      - ~/.cache/uv:/home/deerflow/.cache/uv
+      # DooD: AioSandboxProvider runs inside LangGraph process.
+      # SECURITY: Only mount if you need AIO sandbox. Grants root-equivalent host access.
+      # Set to /dev/null or remove entirely if not using AIO sandbox.
+      - ${DEER_FLOW_DOCKER_SOCKET:-/dev/null}:/var/run/docker.sock:ro
+      # CLI auth: Uncomment ONLY if you need Claude Code / Codex CLI auto-auth.
+      # WARNING: These directories may contain tokens that grant access to your accounts.
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.claude
+      #   target: /home/deerflow/.claude
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.codex
+      #   target: /home/deerflow/.codex
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
     working_dir: /app
     environment:
       - CI=true
@@ -160,6 +165,7 @@ services:
       # cache_from disabled - requires manual setup: mkdir -p /tmp/docker-cache-langgraph
     container_name: deer-flow-langgraph
     command: sh -c "cd backend && uv run langgraph dev --no-browser --allow-blocking --host 0.0.0.0 --port 2024 > /app/logs/langgraph.log 2>&1"
+    user: "1000:1000"
     volumes:
       - ../backend/:/app/backend/
       # Preserve the .venv built during Docker image build — mounting the full backend/
@@ -170,22 +176,23 @@ services:
       - ../skills:/app/skills
       - ../logs:/app/logs
       # Mount uv cache for faster dependency installation
-      - ~/.cache/uv:/root/.cache/uv
-      # DooD: same as gateway — AioSandboxProvider runs inside LangGraph process.
-      - /var/run/docker.sock:/var/run/docker.sock
-      # CLI auth directories for auto-auth (Claude Code + Codex CLI)
-      - type: bind
-        source: ${HOME:?HOME must be set}/.claude
-        target: /root/.claude
-        read_only: true
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${HOME:?HOME must be set}/.codex
-        target: /root/.codex
-        read_only: true
-        bind:
-          create_host_path: true
+      - ~/.cache/uv:/home/deerflow/.cache/uv
+      # DooD: See security note on gateway service above.
+      - ${DEER_FLOW_DOCKER_SOCKET:-/dev/null}:/var/run/docker.sock:ro
+      # CLI auth: Uncomment ONLY if you need Claude Code / Codex CLI auto-auth.
+      # WARNING: These directories may contain tokens that grant access to your accounts.
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.claude
+      #   target: /home/deerflow/.claude
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.codex
+      #   target: /home/deerflow/.codex
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
     working_dir: /app
     environment:
       - CI=true

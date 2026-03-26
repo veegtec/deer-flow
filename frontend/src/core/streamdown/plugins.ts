@@ -1,10 +1,31 @@
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import type { StreamdownProps } from "streamdown";
 
 import { rehypeSplitWordsIntoSpans } from "../rehype";
+
+// Extend the default sanitization schema to allow KaTeX math elements
+// and standard markdown features while stripping dangerous tags (<script>, <iframe>, event handlers, etc.)
+const sanitizeSchema = {
+  ...defaultSchema,
+  tagNames: [
+    ...(defaultSchema.tagNames ?? []),
+    // KaTeX elements
+    "math", "semantics", "mrow", "mi", "mo", "mn", "msup", "msub",
+    "mfrac", "munder", "mover", "msqrt", "mtable", "mtr", "mtd",
+    "annotation", "span",
+  ],
+  attributes: {
+    ...defaultSchema.attributes,
+    span: [...(defaultSchema.attributes?.span ?? []), "className", "style"],
+    div: [...(defaultSchema.attributes?.div ?? []), "className", "style"],
+    math: ["xmlns"],
+    annotation: ["encoding"],
+  },
+};
 
 export const streamdownPlugins = {
   remarkPlugins: [
@@ -13,6 +34,7 @@ export const streamdownPlugins = {
   ] as StreamdownProps["remarkPlugins"],
   rehypePlugins: [
     rehypeRaw,
+    [rehypeSanitize, sanitizeSchema],
     [rehypeKatex, { output: "html" }],
   ] as StreamdownProps["rehypePlugins"],
 };

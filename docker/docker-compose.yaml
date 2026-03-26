@@ -62,26 +62,32 @@ services:
       dockerfile: backend/Dockerfile
     container_name: deer-flow-gateway
     command: sh -c "cd backend && PYTHONPATH=. uv run uvicorn app.gateway.app:app --host 0.0.0.0 --port 8001 --workers 2"
+    # NOTE: User is 'deerflow' (uid 1000) inside the container.
+    # Ensure mounted paths are readable by uid 1000.
+    user: "1000:1000"
     volumes:
       - ${DEER_FLOW_CONFIG_PATH}:/app/backend/config.yaml:ro
       - ${DEER_FLOW_EXTENSIONS_CONFIG_PATH}:/app/backend/extensions_config.json:ro
       - ../skills:/app/skills:ro
       - ${DEER_FLOW_HOME}:/app/backend/.deer-flow
-      # DooD: AioSandboxProvider starts sandbox containers via host Docker daemon
-      - ${DEER_FLOW_DOCKER_SOCKET}:/var/run/docker.sock
-      # CLI auth directories for auto-auth (Claude Code + Codex CLI)
-      - type: bind
-        source: ${HOME:?HOME must be set}/.claude
-        target: /root/.claude
-        read_only: true
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${HOME:?HOME must be set}/.codex
-        target: /root/.codex
-        read_only: true
-        bind:
-          create_host_path: true
+      # DooD: AioSandboxProvider starts sandbox containers via host Docker daemon.
+      # SECURITY: Only mount if you need AIO sandbox. The socket grants root-equivalent
+      # access to the host. Set DEER_FLOW_DOCKER_SOCKET="" to disable.
+      - ${DEER_FLOW_DOCKER_SOCKET:-/dev/null}:/var/run/docker.sock:ro
+      # CLI auth: Uncomment ONLY if you need Claude Code / Codex CLI auto-auth.
+      # WARNING: These directories may contain tokens that grant access to your accounts.
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.claude
+      #   target: /home/deerflow/.claude
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.codex
+      #   target: /home/deerflow/.codex
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
     working_dir: /app
     environment:
       - CI=true
@@ -107,27 +113,29 @@ services:
       dockerfile: backend/Dockerfile
     container_name: deer-flow-langgraph
     command: sh -c "cd /app/backend && uv run langgraph dev --no-browser --allow-blocking --no-reload --host 0.0.0.0 --port 2024"
+    user: "1000:1000"
     volumes:
       - ${DEER_FLOW_CONFIG_PATH}:/app/config.yaml:ro
       - ${DEER_FLOW_EXTENSIONS_CONFIG_PATH}:/app/extensions_config.json:ro
       - ${DEER_FLOW_HOME}:/app/backend/.deer-flow
       - ../skills:/app/skills:ro
       - ../backend/.langgraph_api:/app/backend/.langgraph_api
-      # DooD: same as gateway
-      - ${DEER_FLOW_DOCKER_SOCKET}:/var/run/docker.sock
-      # CLI auth directories for auto-auth (Claude Code + Codex CLI)
-      - type: bind
-        source: ${HOME:?HOME must be set}/.claude
-        target: /root/.claude
-        read_only: true
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${HOME:?HOME must be set}/.codex
-        target: /root/.codex
-        read_only: true
-        bind:
-          create_host_path: true
+      # DooD: See security note on gateway service above.
+      - ${DEER_FLOW_DOCKER_SOCKET:-/dev/null}:/var/run/docker.sock:ro
+      # CLI auth: Uncomment ONLY if you need Claude Code / Codex CLI auto-auth.
+      # WARNING: These directories may contain tokens that grant access to your accounts.
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.claude
+      #   target: /home/deerflow/.claude
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
+      # - type: bind
+      #   source: ${HOME:?HOME must be set}/.codex
+      #   target: /home/deerflow/.codex
+      #   read_only: true
+      #   bind:
+      #     create_host_path: true
     environment:
       - CI=true
       - DEER_FLOW_HOME=/app/backend/.deer-flow
@@ -156,13 +164,14 @@ services:
       dockerfile: Dockerfile
     container_name: deer-flow-provisioner
     volumes:
-      - ~/.kube/config:/root/.kube/config:ro
+      # SECURITY: kubeconfig grants cluster access — mount read-only
+      - ~/.kube/config:/home/deerflow/.kube/config:ro
     environment:
       - K8S_NAMESPACE=deer-flow
       - SANDBOX_IMAGE=enterprise-public-cn-beijing.cr.volces.com/vefaas-public/all-in-one-sandbox:latest
       - SKILLS_HOST_PATH=${DEER_FLOW_REPO_ROOT}/skills
       - THREADS_HOST_PATH=${DEER_FLOW_HOME}/threads
-      - KUBECONFIG_PATH=/root/.kube/config
+      - KUBECONFIG_PATH=/home/deerflow/.kube/config
       - NODE_HOST=host.docker.internal
       - K8S_API_SERVER=https://host.docker.internal:26443
     env_file:

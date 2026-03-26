@@ -77,6 +77,12 @@ def create_app() -> FastAPI:
         Configured FastAPI application instance.
     """
 
+    # Disable Swagger/ReDoc in production to avoid exposing API surface.
+    # Set DEER_FLOW_DOCS_ENABLED=true to re-enable.
+    import os
+
+    docs_enabled = os.getenv("DEER_FLOW_DOCS_ENABLED", "false").lower() in ("true", "1", "yes")
+
     app = FastAPI(
         title="DeerFlow API Gateway",
         description="""
@@ -100,9 +106,9 @@ This gateway provides custom endpoints for models, MCP configuration, skills, an
         """,
         version="0.1.0",
         lifespan=lifespan,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
         openapi_tags=[
             {
                 "name": "models",
@@ -152,6 +158,12 @@ This gateway provides custom endpoints for models, MCP configuration, skills, an
     )
 
     # CORS is handled by nginx - no need for FastAPI middleware
+
+    # Security middleware — order matters: rate-limit runs first, then auth.
+    from app.gateway.security import AuthMiddleware, RateLimitMiddleware
+
+    app.add_middleware(AuthMiddleware)
+    app.add_middleware(RateLimitMiddleware)
 
     # Include routers
     # Models API is mounted at /api/models
